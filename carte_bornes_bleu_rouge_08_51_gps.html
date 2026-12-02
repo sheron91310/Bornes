@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<title>Bornes de recharge - Marne & Ardennes</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.css" />
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; height:100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  #map { position: absolute; top: 56px; bottom: 0; left: 0; right: 0; }
+
+  #topbar {
+    height: 56px;
+    background: #12233c;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    gap: 10px;
+    position: relative;
+    z-index: 1000;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+  }
+  #topbar .title {
+    font-weight: 600;
+    font-size: 15px;
+    white-space: nowrap;
+    display: none;
+  }
+  @media (min-width: 700px) {
+    #topbar .title { display: block; }
+  }
+  #searchBox {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    background: #fff;
+    border-radius: 20px;
+    padding: 6px 14px;
+    min-width: 0;
+  }
+  #searchBox input {
+    border: none;
+    outline: none;
+    flex: 1;
+    font-size: 15px;
+    min-width: 0;
+  }
+  #searchBox svg { flex-shrink:0; margin-right:6px; opacity:0.5;}
+  #clearSearch {
+    display:none;
+    background:none;border:none;color:#888;font-size:18px;cursor:pointer;padding:0 4px;
+  }
+
+  #legend {
+    position: absolute;
+    bottom: 16px;
+    left: 10px;
+    background: rgba(255,255,255,0.95);
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 12px;
+    box-shadow: 0 1px 6px rgba(0,0,0,0.25);
+    z-index: 999;
+    line-height: 1.6;
+  }
+  .legend-dot {
+    display: inline-block;
+    width: 11px; height: 11px;
+    border-radius: 50%;
+    margin-right: 6px;
+    border: 1px solid rgba(0,0,0,0.3);
+    vertical-align: middle;
+  }
+
+  #counter {
+    position: absolute;
+    top: 66px;
+    right: 10px;
+    background: rgba(18,35,60,0.9);
+    color: #fff;
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    z-index: 999;
+  }
+
+  #selPanel {
+    position: absolute;
+    top: 100px;
+    right: 10px;
+    background: rgba(255,255,255,0.97);
+    border-radius: 10px;
+    box-shadow: 0 1px 6px rgba(0,0,0,0.25);
+    z-index: 999;
+    max-width: 260px;
+    font-size: 12px;
+    overflow: hidden;
+    display: none;
+  }
+  #selHeader {
+    background: #12233c;
+    color: #fff;
+    padding: 8px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+  }
+  #selHeader span.count { font-weight: 700; }
+  #selHeader .toggleArrow { transition: transform 0.2s; }
+  #selHeader .toggleArrow.collapsed { transform: rotate(-90deg); }
+  #selList {
+    max-height: 280px;
+    overflow-y: auto;
+  }
+  #selList .selGroupTitle {
+    padding: 6px 10px 4px;
+    font-weight: 700;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  #selList .selGroupTitle.red { color: #c62828; }
+  #selList .selGroupTitle.blue { color: #1565c0; }
+  #selList .selItem {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 7px 10px;
+    border-bottom: 1px solid #eee;
+    gap: 6px;
+  }
+  #selList .selItem .sti { flex: 1; min-width: 0; }
+  #selList .selItem .stn { font-weight: 600; color: #12233c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #selList .selItem .stc { color: #888; font-size: 11px; }
+  #selList .selItem button {
+    border: none; background: #eee; color: #c62828; border-radius: 50%;
+    width: 22px; height: 22px; font-size: 14px; cursor: pointer; flex-shrink: 0;
+    line-height: 1;
+  }
+  #selActions {
+    display: flex;
+    gap: 6px;
+    padding: 8px 10px;
+    border-top: 1px solid #eee;
+  }
+  #selActions button {
+    flex: 1;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 11px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  #clearAllBtn { background: #ffebee; color: #c62828; }
+  #zoomAllBtn { background: #e3f2fd; color: #1565c0; }
+
+  .marker-pin.selected-red {
+    background: #c62828 !important;
+    box-shadow: 0 0 0 3px #ffd54f, 0 1px 4px rgba(0,0,0,0.5);
+    width: 26px; height: 26px; margin: -26px 0 0 -13px;
+  }
+  .marker-pin.selected-blue {
+    background: #1565c0 !important;
+    box-shadow: 0 0 0 3px #80d8ff, 0 1px 4px rgba(0,0,0,0.5);
+    width: 26px; height: 26px; margin: -26px 0 0 -13px;
+  }
+  .marker-pin.selected-both {
+    background: linear-gradient(135deg, #c62828 0%, #c62828 50%, #1565c0 50%, #1565c0 100%) !important;
+    box-shadow: 0 0 0 3px #ffd54f, 0 1px 4px rgba(0,0,0,0.5);
+    width: 26px; height: 26px; margin: -26px 0 0 -13px;
+  }
+
+  #selModeBtns {
+    position: absolute;
+    top: 66px;
+    left: 10px;
+    display: flex;
+    gap: 6px;
+    z-index: 999;
+  }
+  #selModeBtns button {
+    border: 2px solid transparent;
+    border-radius: 20px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    color: #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.35);
+    opacity: 0.55;
+  }
+  #selModeBtns button.active {
+    opacity: 1;
+    border-color: #ffd54f;
+  }
+  #selModeBtns button[data-color="red"] { background: #c62828; }
+  #selModeBtns button[data-color="blue"] { background: #1565c0; }
+
+  .custom-cluster div {
+    background: rgba(30,64,110,0.9);
+    color: #fff;
+    border-radius: 50%;
+    width: 40px; height: 40px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 13px;
+    border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+    position: relative;
+  }
+  .custom-cluster.has-selection div {
+    box-shadow: 0 0 0 4px #ffd54f, 0 1px 4px rgba(0,0,0,0.5);
+  }
+  .custom-cluster .selCount {
+    position: absolute;
+    top: -6px; right: -6px;
+    background: #ffd54f;
+    color: #7a4a00;
+    border-radius: 50%;
+    width: 18px; height: 18px;
+    font-size: 10px;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid #fff;
+    font-weight: 800;
+  }
+
+  .popup-content { font-size: 13px; line-height: 1.5; min-width: 200px; }
+  .popup-content .pid { color:#888; font-size:11px; }
+  .popup-content .pname { font-weight:700; font-size:14px; margin:2px 0 4px; color:#12233c; }
+  .popup-content .prow { margin: 2px 0; }
+  .popup-content .power-badge {
+    display:inline-block; padding:2px 8px; border-radius:10px; color:#fff; font-weight:600; font-size:11px;
+  }
+  .popup-content .selectBtn {
+    margin-top: 8px;
+    width: 100%;
+    border: none;
+    border-radius: 6px;
+    padding: 7px 8px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    background: #12233c;
+    color: #fff;
+  }
+  .popup-content .selectBtn.isSelected {
+    background: #c62828;
+  }
+
+  .marker-pin {
+    width: 22px; height: 22px; border-radius: 50% 50% 50% 0;
+    background: #2e7d32; position: absolute; transform: rotate(-45deg);
+    left: 50%; top: 50%; margin: -22px 0 0 -11px;
+    border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+  }
+  .marker-pin::after {
+    content:''; width:8px; height:8px; margin:6px 0 0 6px; background:#fff; position:absolute; border-radius:50%;
+  }
+
+  .leaflet-popup-content-wrapper { border-radius: 10px; }
+
+  #suggestions {
+    position: absolute;
+    top: 56px;
+    left: 0; right: 0;
+    background: #fff;
+    max-height: 260px;
+    overflow-y: auto;
+    z-index: 1001;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+    display: none;
+  }
+  #suggestions div {
+    padding: 10px 16px;
+    border-bottom: 1px solid #eee;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  #suggestions div:hover { background: #f2f6fb; }
+  #suggestions .sname { font-weight:600; color:#12233c; }
+  #suggestions .saddr { color:#777; font-size:12px; }
+
+  /* --- Bouton position GPS --- */
+  .gps-ctrl a {
+    width: 34px; height: 34px; line-height: 34px; display:flex; align-items:center; justify-content:center;
+    background:#fff; cursor:pointer; text-decoration:none;
+  }
+  .gps-ctrl a svg { stroke:#444; }
+  .gps-ctrl a.active { background:#1976d2; }
+  .gps-ctrl a.active svg { stroke:#fff; }
+  .gps-ctrl a.loading svg { animation: gpsPulse 1s infinite; }
+  @keyframes gpsPulse { 50% { opacity:0.3; } }
+  .gps-dot {
+    width:16px; height:16px; border-radius:50%; background:#1976d2; border:3px solid #fff;
+    box-shadow:0 0 0 2px rgba(25,118,210,0.4), 0 1px 4px rgba(0,0,0,0.5);
+  }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <span class="title">⚡ Bornes 08 / 51</span>
+  <div id="searchBox">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input id="searchInput" type="text" placeholder="Rechercher : ville, adresse, ID, nom..." autocomplete="off">
+    <button id="clearSearch">&times;</button>
+  </div>
+</div>
+
+<div id="suggestions"></div>
+<div id="map"></div>
+<div id="selModeBtns">
+  <button class="modeBtn active" data-color="red">🔴 Rouge</button>
+  <button class="modeBtn" data-color="blue">🔵 Bleu</button>
+</div>
+<div id="counter">258 bornes</div>
+
+<div id="selPanel">
+  <div id="selHeader">
+    <span><span class="count">0</span> sélectionnée(s)</span>
+    <span class="toggleArrow">▾</span>
+  </div>
+  <div id="selList"></div>
+  <div id="selActions">
+    <button id="zoomAllBtn">Zoomer sur tout</button>
+    <button id="clearAllBtn">Tout désélectionner</button>
+  </div>
+  <button id="clearActiveBtn" style="width:calc(100% - 20px); margin:0 10px 8px; border:none; border-radius:6px; padding:6px 8px; font-size:11px; font-weight:700; cursor:pointer; background:#fff3e0; color:#7a4a00;">Désélectionner le groupe actif</button>
+</div>
+<div id="legend">
+  <div><span class="legend-dot" style="background:#9e9e9e"></span>0 kW (hors service)</div>
+  <div><span class="legend-dot" style="background:#1565c0"></span>11–16 kW (AC standard)</div>
+  <div><span class="legend-dot" style="background:#2e7d32"></span>18–22 kW (AC accéléré)</div>
+  <div><span class="legend-dot" style="background:#e65100"></span>24–50 kW (DC rapide)</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
+<script>
+const STATIONS = [{"id": "10672", "name": "MODULO - CHALONS - Bd. Vaubecourt - T2", "address": "Parking Vaubecourt", "city": "Chalons en Champagne", "lat": 48.951828, "lon": 4.363941, "power": 18, "postal": "51000", "seller": "CPO SIEM51"}, {"id": "10673", "name": "MODULO - CHALONS - Bd. Vaubecourt - T2", "address": "Parking Vaubecourt", "city": "Chalons en Champagne", "lat": 48.951828, "lon": 4.363941, "power": 18, "postal": "51000", "seller": "CPO SIEM51"}, {"id": "39580", "name": "MODULO - FAGNIERES - SDIS - T2", "address": "SDIS", "city": "FAGNIERES", "lat": 48.951374, "lon": 4.31221, "power": 18, "postal": "51510", "seller": "CPO SIEM51"}, {"id": "39581", "name": "MODULO - FAGNIERES - SDIS - T2", "address": "SDIS", "city": "FAGNIERES", "lat": 48.951374, "lon": 4.31221, "power": 18, "postal": "51510", "seller": "CPO SIEM51"}, {"id": "39585", "name": "MODULO - REIMS - SDIS - T2", "address": "Rue Chaussée Bocquaine", "city": "Reims", "lat": 49.24328, "lon": 4.02922, "power": 18, "postal": "51000", "seller": "CPO SIEM51"}, {"id": "39586", "name": "MODULO - REIMS - SDIS - T2", "address": "Rue Chaussée Bocquaine", "city": "Reims", "lat": 49.24328, "lon": 4.02922, "power": 18, "postal": "51000", "seller": "CPO SIEM51"}, {"id": "39991", "name": "MODULO - SUIPPES - Pl. de l'hôtel de ville - T2", "address": "2 Place de l'Hotel de Ville", "city": "SUIPPES", "lat": 49.130925, "lon": 4.531267, "power": 18, "postal": "51600", "seller": "CPO SIEM51"}, {"id": "39992", "name": "MODULO - SUIPPES - Pl. de l'hôtel de ville - T2", "address": "2 Place de l'Hotel de Ville", "city": "SUIPPES", "lat": 49.130925, "lon": 4.531267, "power": 18, "postal": "51600", "seller": "CPO SIEM51"}, {"id": "40007", "name": "MODULO - EPINE - Rue des Moissons - T2", "address": "Rue des Moissons", "city": "EPINE", "lat": 48.975782, "lon": 4.468023, "power": 18, "postal": "51460", "seller": "CPO SIEM51"}, {"id": "40008", "name": "MODULO - EPINE - Rue des Moissons - T2", "address": "Rue des Moissons", "city": "EPINE", "lat": 48.975782, "lon": 4.468023, "power": 18, "postal": "51460", "seller": "CPO SIEM51"}, {"id": "40802", "name": "MODULO - ST MEMMIE - Rue de Poix - T2", "address": "Rue de POIX", "city": "SAINT  MEMMIE", "lat": 48.953695, "lon": 4.384208, "power": 22, "postal": "51470", "seller": "CPO SIEM51"}, {"id": "40803", "name": "MODULO - ST MEMMIE - Rue de Poix - T2", "address": "Rue de POIX", "city": "SAINT  MEMMIE", "lat": 48.953695, "lon": 4.384208, "power": 22, "postal": "51470", "seller": "CPO SIEM51"}, {"id": "40810", "name": "MODULO - ST MARTIN SUR PRE - Rte. Louvois - T2", "address": "Rte de Louvois", "city": "ST MARTIN/PRE", "lat": 48.975352, "lon": 4.345127, "power": 18, "postal": "51520", "seller": "CPO SIEM51"}, {"id": "40811", "name": "MODULO - ST MARTIN SUR PRE - Rte. Louvois - T2", "address": "Rte de Louvois", "city": "ST MARTIN/PRE", "lat": 48.975352, "lon": 4.345127, "power": 18, "postal": "51520", "seller": "CPO SIEM51"}, {"id": "40814", "name": "MODULO - FAGNIERES - Parc des Tilleuls - T2", "address": "Parc des Tilleuls", "city": "FAGNIERES", "lat": 48.961659, "lon": 4.319038, "power": 18, "postal": "51510", "seller": "CPO SIEM51"}, {"id": "40815", "name": "MODULO - FAGNIERES - Parc des Tilleuls - T2", "address": "Parc des Tilleuls", "city": "FAGNIERES", "lat": 48.961659, "lon": 4.319038, "power": 18, "postal": "51510", "seller": "CPO SIEM51"}, {"id": "40866", "name": "MODULO - STE MENEHOULD - Pl. d'Austerlitz - T2", "address": "Place d'Austerlitz", "city": "SAINTE MENEHOULD", "lat": 49.091377, "lon": 4.89263, "power": 18, "postal": "51800", "seller": "CPO SIEM51"}, {"id": "40867", "name": "MODULO - STE MENEHOULD - Pl. d'Austerlitz - T2", "address": "Place d'Austerlitz", "city": "SAINTE MENEHOULD", "lat": 49.091377, "lon": 4.89263, "power": 18, "postal": "51800", "seller": "CPO SIEM51"}, {"id": "40896", "name": "MODULO - GIVRY EN ARGONNE - Pkg. centre co. - T2", "address": "Parking Centre Commercial", "city": "GIVRY EN ARGONNE", "lat": 48.946919, "lon": 4.889667, "power": 18, "postal": "51330", "seller": "CPO SIEM51"}, {"id": "40897", "name": "MODULO - GIVRY EN ARGONNE - Pkg. centre co. - T2", "address": "Parking Centre Commercial", "city": "GIVRY EN ARGONNE", "lat": 48.946919, "lon": 4.889667, "power": 18, "postal": "51330", "seller": "CPO SIEM51"}, {"id": "40906", "name": "MODULO - SERMAIZE LES BAINS - Rue St Dizier - T2", "address": "Rue de Saint Dizier", "city": "SERMAIZE-LES-BAINS", "lat": 48.783972, "lon": 4.912567, "power": 18, "postal": "51250", "seller": "CPO SIEM51"}, {"id": "40907", "name": "MODULO - SERMAIZE LES BAINS - Rue St Dizier - T2", "address": "Rue de Saint Dizier", "city": "SERMAIZE-LES-BAINS", "lat": 48.783972, "lon": 4.912567, "power": 18, "postal": "51250", "seller": "CPO SIEM51"}, {"id": "40914", "name": "MODULO - PARGNY SUR SAULX - Pl. Jean Monet - T2", "address": "Place Jean Monet", "city": "PARGNY-SUR-SAULX", "lat": 48.769477, "lon": 4.848956, "power": 18, "postal": "51340", "seller": "CPO SIEM51"}, {"id": "40915", "name": "MODULO - PARGNY SUR SAULX - Pl. Jean Monet - T2", "address": "Place Jean Monet", "city": "PARGNY-SUR-SAULX", "lat": 48.769477, "lon": 4.848956, "power": 18, "postal": "51340", "seller": "CPO SIEM51"}, {"id": "40928", "name": "MODULO - MAROLLES - Rue St Hubert - T2", "address": "Rue Saint Hubert", "city": "MAROLLES", "lat": 48.71674728, "lon": 4.62527943, "power": 18, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "40929", "name": "MODULO - MAROLLES - Rue St Hubert - T2", "address": "Rue Saint Hubert", "city": "MAROLLES", "lat": 48.71674728, "lon": 4.62527943, "power": 18, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "40934", "name": "MODULO - POGNY - RD 54 - T2", "address": "RD 54", "city": "Pogny", "lat": 48.861906, "lon": 4.484739, "power": 18, "postal": "51240", "seller": "CPO SIEM51"}, {"id": "40935", "name": "MODULO - POGNY - RD 54 - T2", "address": "RD 54", "city": "Pogny", "lat": 48.861906, "lon": 4.484739, "power": 18, "postal": "51240", "seller": "CPO SIEM51"}, {"id": "40984", "name": "MODULO - BLANCS COTEAUX - Bd. Jean Brion - T2", "address": "Boulevard Jean Brion", "city": "BLANCS-COTEAUX", "lat": 48.906003, "lon": 4.005171, "power": 18, "postal": "51130", "seller": "CPO SIEM51"}, {"id": "40985", "name": "MODULO - BLANCS COTEAUX - Bd. Jean Brion - T2", "address": "Boulevard Jean Brion", "city": "BLANCS-COTEAUX", "lat": 48.906003, "lon": 4.005171, "power": 18, "postal": "51130", "seller": "CPO SIEM51"}, {"id": "41134", "name": "MODULO - SILLERY - Rue Nicolas Brulart - T2", "address": "Rue Nicolas Brulart", "city": "Sillery", "lat": 49.197361, "lon": 4.1323, "power": 18, "postal": "51500", "seller": "CPO SIEM51"}, {"id": "41135", "name": "MODULO - SILLERY - Rue Nicolas Brulart - T2", "address": "Rue Nicolas Brulart", "city": "Sillery", "lat": 49.197361, "lon": 4.1323, "power": 18, "postal": "51500", "seller": "CPO SIEM51"}, {"id": "41147", "name": "MODULO - TAISSY - Rue du Saussais - T2", "address": "Rue du Saussais", "city": "Taissy", "lat": 49.21244, "lon": 4.092707, "power": 18, "postal": "51500", "seller": "CPO SIEM51"}, {"id": "41148", "name": "MODULO - TAISSY - Rue du Saussais - T2", "address": "Rue du Saussais", "city": "Taissy", "lat": 49.21244, "lon": 4.092707, "power": 18, "postal": "51500", "seller": "CPO SIEM51"}, {"id": "41324", "name": "MODULO - REIMS - Pl. Alfred Brouette - T2", "address": "Place Alfred Brouette", "city": "Reims", "lat": 49.260411, "lon": 4.046795, "power": 18, "postal": "51000", "seller": "CPO SIEM51"}, {"id": "41325", "name": "MODULO - REIMS - Pl. Alfred Brouette - T2", "address": "Place Alfred Brouette", "city": "Reims", "lat": 49.260411, "lon": 4.046795, "power": 18, "postal": "51000", "seller": "CPO SIEM51"}, {"id": "41643", "name": "MODULO - WITRY LES REIMS - Pl. Gambetta - T2", "address": "Place Gambetta", "city": "Witry-les-Reims", "lat": 49.290951, "lon": 4.120891, "power": 18, "postal": "51420", "seller": "CPO SIEM51"}, {"id": "41644", "name": "MODULO - WITRY LES REIMS - Pl. Gambetta - T2", "address": "Place Gambetta", "city": "Witry-les-Reims", "lat": 49.290951, "lon": 4.120891, "power": 18, "postal": "51420", "seller": "CPO SIEM51"}, {"id": "41685", "name": "MODULO - TINQUEUX - Rue Sarah Bernhardt - T2", "address": "Rue Sarah Bernhardt", "city": "TINQUEUX", "lat": 49.249985, "lon": 3.977766, "power": 18, "postal": "51430", "seller": "CPO SIEM51"}, {"id": "41686", "name": "MODULO - TINQUEUX - Rue Sarah Bernhardt - T2", "address": "Rue Sarah Bernhardt", "city": "TINQUEUX", "lat": 49.249985, "lon": 3.977766, "power": 18, "postal": "51430", "seller": "CPO SIEM51"}, {"id": "41687", "name": "MODULO - REIMS RENE THYS - Chaussée Bocquaine - T2", "address": "Parking René Tys", "city": "Reims", "lat": 49.24513, "lon": 4.025731, "power": 18, "postal": "51100", "seller": "CPO SIEM51"}, {"id": "41688", "name": "MODULO - REIMS RENE THYS - Chaussée Bocquaine - T2", "address": "Parking René Tys", "city": "Reims", "lat": 49.24513, "lon": 4.025731, "power": 18, "postal": "51100", "seller": "CPO SIEM51"}, {"id": "41689", "name": "MODULO - REIMS ST THOMAS - Rue Perin - T2", "address": "15 Rue Perin", "city": "REIMS ST THOMAS", "lat": 49.264755, "lon": 4.025412, "power": 18, "postal": "51100", "seller": "CPO SIEM51"}, {"id": "41690", "name": "MODULO - REIMS ST THOMAS - Rue Perin - T2", "address": "15 Rue Perin", "city": "REIMS ST THOMAS", "lat": 49.264755, "lon": 4.025412, "power": 18, "postal": "51100", "seller": "CPO SIEM51"}, {"id": "41697", "name": "MODULO - SARRY - Rue Basse - T2", "address": "Rue basse", "city": "SARRY", "lat": 48.917944, "lon": 4.404936, "power": 18, "postal": "51520", "seller": "CPO SIEM51"}, {"id": "41698", "name": "MODULO - SARRY - Rue Basse - T2", "address": "Rue basse", "city": "SARRY", "lat": 48.917944, "lon": 4.404936, "power": 18, "postal": "51520", "seller": "CPO SIEM51"}, {"id": "41909", "name": "MODULO - VAL DE VESLE - Rue du G. de Gaulle - T2", "address": "Rue du Général de Gaulle", "city": "Val de Vesle", "lat": 49.175214, "lon": 4.222709, "power": 18, "postal": "51360", "seller": "CPO SIEM51"}, {"id": "41910", "name": "MODULO - VAL DE VESLE - Rue du G. de Gaulle - T2", "address": "Rue du Général de Gaulle", "city": "Val de Vesle", "lat": 49.175214, "lon": 4.222709, "power": 18, "postal": "51360", "seller": "CPO SIEM51"}, {"id": "42092", "name": "MODULO - MOURMELON LE GRAND - Rue Mchl.Joffre - T2", "address": "8 Rue du Maréchal Joffre", "city": "MOURMELON LE GRAND", "lat": 49.141384, "lon": 4.365981, "power": 18, "postal": "51400", "seller": "CPO SIEM51"}, {"id": "42093", "name": "MODULO - MOURMELON LE GRAND - Rue Mchl.Joffre - T2", "address": "8 Rue du Maréchal Joffre", "city": "MOURMELON LE GRAND", "lat": 49.141384, "lon": 4.365981, "power": 18, "postal": "51400", "seller": "CPO SIEM51"}, {"id": "42107", "name": "MODULO - VERZY - Rue Chanzy - T2", "address": "30 Rue Chanzy", "city": "VERZY", "lat": 49.146104, "lon": 4.162963, "power": 18, "postal": "51380", "seller": "CPO SIEM51"}, {"id": "42108", "name": "MODULO - VERZY - Rue Chanzy - T2", "address": "30 Rue Chanzy", "city": "VERZY", "lat": 49.146104, "lon": 4.162963, "power": 18, "postal": "51380", "seller": "CPO SIEM51"}, {"id": "42110", "name": "MODULO - CERNAY-LES-REIMS -Rue St Martin - T2", "address": "Rue Saint Martin", "city": "Cernay les Reims", "lat": 49.264588, "lon": 4.103658, "power": 18, "postal": "51420", "seller": "CPO SIEM51"}, {"id": "42111", "name": "MODULO - CERNAY-LES-REIMS -Rue St Martin - T2", "address": "Rue Saint Martin", "city": "Cernay les Reims", "lat": 49.264588, "lon": 4.103658, "power": 18, "postal": "51420", "seller": "CPO SIEM51"}, {"id": "42376", "name": "MODULO - CORMONTREUIL - Rue Manoel Pinto - T2", "address": "Rue Manoel Pinto", "city": "CORMONTREUIL", "lat": 49.225489, "lon": 4.052451, "power": 18, "postal": "51350", "seller": "CPO SIEM51"}, {"id": "42377", "name": "MODULO - CORMONTREUIL - Rue Manoel Pinto - T2", "address": "Rue Manoel Pinto", "city": "CORMONTREUIL", "lat": 49.225489, "lon": 4.052451, "power": 18, "postal": "51350", "seller": "CPO SIEM51"}, {"id": "42467", "name": "MODULO - PONTFAVERGER - Rue de la gare - T2", "address": "Rue de la gare", "city": "Pontfaverger", "lat": 49.301307, "lon": 4.320071, "power": 18, "postal": "51490", "seller": "CPO SIEM51"}, {"id": "42468", "name": "MODULO - PONTFAVERGER - Rue de la gare - T2", "address": "Rue de la gare", "city": "Pontfaverger", "lat": 49.301307, "lon": 4.320071, "power": 18, "postal": "51490", "seller": "CPO SIEM51"}, {"id": "42568", "name": "MODULO - ST MARTIN D'ABLOIS - Rue Jul. Ducos - T2", "address": "26 Rue Julien Ducos", "city": "Saint Martin D'Ablois", "lat": 49.013191, "lon": 3.8708, "power": 18, "postal": "51530", "seller": "CPO SIEM51"}, {"id": "42569", "name": "MODULO - ST MARTIN D'ABLOIS - Rue Jul. Ducos - T2", "address": "26 Rue Julien Ducos", "city": "Saint Martin D'Ablois", "lat": 49.013191, "lon": 3.8708, "power": 18, "postal": "51530", "seller": "CPO SIEM51"}, {"id": "42588", "name": "MODULO - CHAMPILLON - Rue Jean Jaurés - T2", "address": "Rue Jean Jaurès", "city": "Champillon", "lat": 49.082242, "lon": 3.977128, "power": 18, "postal": "51160", "seller": "CPO SIEM51"}, {"id": "42589", "name": "MODULO - CHAMPILLON - Rue Jean Jaurés - T2", "address": "Rue Jean Jaurès", "city": "Champillon", "lat": 49.082242, "lon": 3.977128, "power": 18, "postal": "51160", "seller": "CPO SIEM51"}, {"id": "42656", "name": "MODULO - STE MARIE DU LAC - Rue de Nuisement - T2", "address": "Rue de Nuisement", "city": "Sainte Marie du Lac", "lat": 48.606594, "lon": 4.774333, "power": 18, "postal": "51290", "seller": "CPO SIEM51"}, {"id": "42657", "name": "MODULO - STE MARIE DU LAC - Rue de Nuisement - T2", "address": "Rue de Nuisement", "city": "Sainte Marie du Lac", "lat": 48.606594, "lon": 4.774333, "power": 18, "postal": "51290", "seller": "CPO SIEM51"}, {"id": "42688", "name": "MODULO - THIEBLEMONT - Rue Laurent Gerard - T2", "address": "Rue Laurent Gerard", "city": "Thieblemont - Faremont", "lat": 48.691364, "lon": 4.730889, "power": 18, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "42689", "name": "MODULO - THIEBLEMONT - Rue Laurent Gerard - T2", "address": "Rue Laurent Gerard", "city": "Thieblemont - Faremont", "lat": 48.691364, "lon": 4.730889, "power": 18, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "42862", "name": "MODULO - SEZANNE - Pl. du Champ Benoist - T2", "address": "15 Place du Champ Benoist", "city": "SEZANNE", "lat": 48.721745, "lon": 3.720691, "power": 18, "postal": "51120", "seller": "CPO SIEM51"}, {"id": "42863", "name": "MODULO - SEZANNE - Pl. du Champ Benoist - T2", "address": "15 Place du Champ Benoist", "city": "SEZANNE", "lat": 48.721745, "lon": 3.720691, "power": 18, "postal": "51120", "seller": "CPO SIEM51"}, {"id": "42868", "name": "MODULO - ESTERNAY - Pl. des Tilleuls - T2", "address": "1 Place des Tilleuls", "city": "ESTERNAY", "lat": 48.73262, "lon": 3.557073, "power": 18, "postal": "51310", "seller": "CPO SIEM51"}, {"id": "42869", "name": "MODULO - ESTERNAY - Pl. des Tilleuls - T2", "address": "1 Place des Tilleuls", "city": "ESTERNAY", "lat": 48.73262, "lon": 3.557073, "power": 18, "postal": "51310", "seller": "CPO SIEM51"}, {"id": "43117", "name": "MODULO - REIMS - Pl. Luton - T2", "address": "Place Luton", "city": "REIMS", "lat": 49.26998, "lon": 4.025792, "power": 18, "postal": "51100", "seller": "CPO SIEM51"}, {"id": "43118", "name": "MODULO - REIMS - Pl. Luton - T2", "address": "Place Luton", "city": "REIMS", "lat": 49.26998, "lon": 4.025792, "power": 18, "postal": "51100", "seller": "CPO SIEM51"}, {"id": "43637", "name": "MODULO - CONFLANS SUR SEINE - Av.Mchl Leclerc - T2", "address": "1 Avenue Marechal Leclerc", "city": "Conflans sur Seine", "lat": 48.552142, "lon": 3.679734, "power": 18, "postal": "51162", "seller": "CPO SIEM51"}, {"id": "43640", "name": "MODULO - CONFLANS SUR SEINE - Av.Mchl Leclerc - T2", "address": "1 Avenue Marechal Leclerc", "city": "Conflans sur Seine", "lat": 48.552142, "lon": 3.679734, "power": 18, "postal": "51162", "seller": "CPO SIEM51"}, {"id": "43647", "name": "MODULO - ANGLURE - Pl. de la République - T2", "address": "2 Place de la République", "city": "Anglure", "lat": 48.58333, "lon": 3.814318, "power": 18, "postal": "51260", "seller": "CPO SIEM51"}, {"id": "43896", "name": "MODULO - HAUTVILLERS - Rue des Côtes Lhery - T2", "address": "Rue des Côtes sur Lhery", "city": "Hautvillers", "lat": 49.082391, "lon": 3.946328, "power": 18, "postal": "51160", "seller": "CPO SIEM51"}, {"id": "43897", "name": "MODULO - HAUTVILLERS - Rue des Côtes Lhery - T2", "address": "Rue des Côtes sur Lhery", "city": "Hautvillers", "lat": 49.082391, "lon": 3.946328, "power": 18, "postal": "51160", "seller": "CPO SIEM51"}, {"id": "43900", "name": "MODULO - CHATILLON SUR MARNE - Madeleine - T2", "address": "Rue de Madeleine", "city": "Chatillon sur Marne", "lat": 49.100557, "lon": 3.758175, "power": 18, "postal": "51700", "seller": "CPO SIEM51"}, {"id": "43901", "name": "MODULO - CHATILLON SUR MARNE - Madeleine - T2", "address": "Rue de Madeleine", "city": "Chatillon sur Marne", "lat": 49.100557, "lon": 3.758175, "power": 18, "postal": "51700", "seller": "CPO SIEM51"}, {"id": "43904", "name": "MODULO - MONTMORT LUCY - Pl. Gnrl de Gaulle - T2", "address": "Place du Général de Gaulle", "city": "Montmort Lucy", "lat": 48.92467, "lon": 3.808141, "power": 18, "postal": "51270", "seller": "CPO SIEM51"}, {"id": "43905", "name": "MODULO - MONTMORT LUCY - Pl. Gnrl de Gaulle - T2", "address": "Place du Général de Gaulle", "city": "Montmort Lucy", "lat": 48.92467, "lon": 3.808141, "power": 18, "postal": "51270", "seller": "CPO SIEM51"}, {"id": "43906", "name": "MODULO - AVIZE - Rue du bourg Joli - T2", "address": "Rue du bourg Joli", "city": "Avize", "lat": 48.971941, "lon": 4.009818, "power": 18, "postal": "51190", "seller": "CPO SIEM51"}, {"id": "43907", "name": "MODULO - AVIZE - Rue du bourg Joli - T2", "address": "Rue du bourg Joli", "city": "Avize", "lat": 48.971941, "lon": 4.009818, "power": 18, "postal": "51190", "seller": "CPO SIEM51"}, {"id": "43908", "name": "MODULO - TOURS SUR MARNE - Av. de Champagne - T2", "address": "Avenue de Champagne", "city": "Tours sur Marne", "lat": 49.049605, "lon": 4.117894, "power": 18, "postal": "51150", "seller": "CPO SIEM51"}, {"id": "43909", "name": "MODULO - TOURS SUR MARNE - Av. de Champagne - T2", "address": "Avenue de Champagne", "city": "Tours sur Marne", "lat": 49.049605, "lon": 4.117894, "power": 18, "postal": "51150", "seller": "CPO SIEM51"}, {"id": "44684", "name": "MODULO - FERE CHAMPENOISE - Rue de l'église - T2", "address": "Rue de l'Eglise", "city": "Fere-Champenoise", "lat": 48.753599, "lon": 3.991867, "power": 18, "postal": "51230", "seller": "CPO SIEM51"}, {"id": "44685", "name": "MODULO - FERE CHAMPENOISE - Rue de l'église - T2", "address": "Rue de l'Eglise", "city": "Fere-Champenoise", "lat": 48.753599, "lon": 3.991867, "power": 18, "postal": "51230", "seller": "CPO SIEM51"}, {"id": "44705", "name": "MODULO - FISMES - Rue du Docteur Genillon - T2", "address": "Rue du Docteur Genillon", "city": "Fismes", "lat": 49.307914, "lon": 3.682168, "power": 18, "postal": "51170", "seller": "CPO SIEM51"}, {"id": "44706", "name": "MODULO - FISMES - Rue du Docteur Genillon - T2", "address": "Rue du Docteur Genillon", "city": "Fismes", "lat": 49.307914, "lon": 3.682168, "power": 18, "postal": "51170", "seller": "CPO SIEM51"}, {"id": "44708", "name": "MODULO - GUEUX - Pl. des Lacs - T2", "address": "Place des Lacs", "city": "Gueux", "lat": 49.250571, "lon": 3.910292, "power": 18, "postal": "51390", "seller": "CPO SIEM51"}, {"id": "44711", "name": "MODULO - GUEUX - Pl. des Lacs - T2", "address": "Place des Lacs", "city": "Gueux", "lat": 49.250571, "lon": 3.910292, "power": 18, "postal": "51390", "seller": "CPO SIEM51"}, {"id": "44730", "name": "MODULO - BAZANCOURT - Rue Jean Jaurès - T2", "address": "41 Rue Jean Jaurès", "city": "Bazancourt", "lat": 49.362772, "lon": 4.170852, "power": 18, "postal": "51110", "seller": "CPO SIEM51"}, {"id": "44731", "name": "MODULO - BAZANCOURT - Rue Jean Jaurès - T2", "address": "41 Rue Jean Jaurès", "city": "Bazancourt", "lat": 49.362772, "lon": 4.170852, "power": 18, "postal": "51110", "seller": "CPO SIEM51"}, {"id": "48601", "name": "MODULO - MONTMIRAIL - Pl. de Montlean - T2", "address": "Place de Montléan", "city": "Montmirail", "lat": 48.870452, "lon": 3.54542, "power": 18, "postal": "51380", "seller": "CPO SIEM51"}, {"id": "48602", "name": "MODULO - MONTMIRAIL - Pl. de Montlean - T2", "address": "Place de Montléan", "city": "Montmirail", "lat": 48.870452, "lon": 3.54542, "power": 18, "postal": "51380", "seller": "CPO SIEM51"}, {"id": "48889", "name": "MODULO - GIFFAUMONT CHAMPAUBERT - Casino - T2", "address": "Parking Casino", "city": "Giffaumont Champaubert 1", "lat": 48.554601, "lon": 4.765788, "power": 18, "postal": "51269", "seller": "CPO SIEM51"}, {"id": "48890", "name": "MODULO - GIFFAUMONT CHAMPAUBERT - Casino - T2", "address": "Parking Casino", "city": "Giffaumont Champaubert 1", "lat": 48.554601, "lon": 4.765788, "power": 18, "postal": "51269", "seller": "CPO SIEM51"}, {"id": "49176", "name": "MODULO - REIMS - Pkg. st Remi Pl. Lenoncourt - T2", "address": "Place Lenoncourt", "city": "Reims", "lat": 49.242168, "lon": 4.041287, "power": 16, "postal": "51100", "seller": "CPO SIEM51"}, {"id": "49177", "name": "MODULO - REIMS - Pkg. st Remi Pl. Lenoncourt - T2", "address": "Place Lenoncourt", "city": "Reims", "lat": 49.242168, "lon": 4.041287, "power": 16, "postal": "51100", "seller": "CPO SIEM51"}, {"id": "49674", "name": "MODULO - BEZANNES-1 - Pkg. Louis de Broglie - T2", "address": "Parking Louis Victor de Broglie", "city": "Bezannes", "lat": 49.217693, "lon": 3.998884, "power": 18, "postal": "51430", "seller": "CPO SIEM51"}, {"id": "49675", "name": "MODULO - BEZANNES-1 - Pkg. Louis de Broglie - T2", "address": "Parking Louis Victor de Broglie", "city": "Bezannes", "lat": 49.217693, "lon": 3.998884, "power": 18, "postal": "51430", "seller": "CPO SIEM51"}, {"id": "49688", "name": "MODULO - BEZANNES - 2 - Pkg. Louis de Broglie - T2", "address": "Parking Rue Louis Victor de Broglie", "city": "Bezannes", "lat": 49.218544, "lon": 3.996112, "power": 18, "postal": "51430", "seller": "CPO SIEM51"}, {"id": "49689", "name": "MODULO - BEZANNES-2 - Pkg. Louis de Broglie - T2", "address": "Parking Rue Louis Victor de Broglie", "city": "Bezannes", "lat": 49.218544, "lon": 3.996112, "power": 18, "postal": "51430", "seller": "CPO SIEM51"}, {"id": "50145", "name": "MODULO - RILLY LA MONTAGNE - Pkg. de la Gare - T2", "address": "Parking de la Gare", "city": "Rilly La Montagne", "lat": 49.166166, "lon": 4.041007, "power": 18, "postal": "51500", "seller": "CPO SIEM51"}, {"id": "50146", "name": "MODULO - RILLY LA MONTAGNE - Pkg. de la Gare - T2", "address": "Parking de la Gare", "city": "Rilly La Montagne", "lat": 49.166166, "lon": 4.041007, "power": 18, "postal": "51500", "seller": "CPO SIEM51"}, {"id": "50488", "name": "MODULO - COURTISOLS -Rue Jean Mermoz - T2", "address": "2 rue Jean Mermoz", "city": "Courtisols", "lat": 48.987472, "lon": 4.514877, "power": 18, "postal": "51460", "seller": "CPO SIEM51"}, {"id": "50489", "name": "MODULO - COURTISOLS -Rue Jean Mermoz - T2", "address": "2 rue Jean Mermoz", "city": "Courtisols", "lat": 48.987472, "lon": 4.514877, "power": 18, "postal": "51460", "seller": "CPO SIEM51"}, {"id": "53917", "name": "MODULO - VANAULT LES DAMES - Grande Rue - T2", "address": "Grande Rue", "city": "Vanault Les Dames", "lat": 48.845738, "lon": 4.774126, "power": 18, "postal": "51590", "seller": "CPO SIEM51"}, {"id": "53918", "name": "MODULO - VANAULT LES DAMES - Grande Rue - T2", "address": "Grande Rue", "city": "Vanault Les Dames", "lat": 48.845738, "lon": 4.774126, "power": 18, "postal": "51590", "seller": "CPO SIEM51"}, {"id": "57469", "name": "MODULO - VILLE EN TARDENOIS - Rue Ch. de Glle - T2", "address": "Rue Charles de Gaulle", "city": "Ville-en-Tardenois", "lat": 49.182375, "lon": 3.80268, "power": 0, "postal": "51170", "seller": "CPO SIEM51"}, {"id": "57470", "name": "MODULO - VILLE EN TARDENOIS - Rue Ch. de Glle - T2", "address": "Rue Charles de Gaulle", "city": "Ville-en-Tardenois", "lat": 49.182375, "lon": 3.80268, "power": 18, "postal": "51170", "seller": "CPO SIEM51"}, {"id": "57728", "name": "MODULO - ST JUST SAUVAGE - Pkg. de l'église - T2", "address": "Parking de l'Eglise", "city": "St Just St Sauvage", "lat": 48.555099, "lon": 3.783627, "power": 18, "postal": "51260", "seller": "CPO SIEM51"}, {"id": "57729", "name": "MODULO - ST JUST SAUVAGE - Pkg. de l'église - T2", "address": "Parking de l'Eglise", "city": "St Just St Sauvage", "lat": 48.555099, "lon": 3.783627, "power": 18, "postal": "51260", "seller": "CPO SIEM51"}, {"id": "61497", "name": "MODULO - JONCHERY-SUR-VESLE -Pl.René Sarette - T2", "address": "Place René Sarette-Rue Emile Wenz", "city": "Jonchery sur Vesle", "lat": 49.288572, "lon": 3.814135, "power": 18, "postal": "51140", "seller": "CPO SIEM51"}, {"id": "61498", "name": "MODULO - JONCHERY-SUR-VESLE -Pl.René Sarette - T2", "address": "Place René Sarette-Rue Emile Wenz", "city": "Jonchery sur Vesle", "lat": 49.288572, "lon": 3.814135, "power": 18, "postal": "51140", "seller": "CPO SIEM51"}, {"id": "66954", "name": "MODULO - TINQUEUX - Pl. du commerce - T2", "address": "rue de l'ile de France", "city": "Tinqueux", "lat": 49.251015, "lon": 3.991429, "power": 18, "postal": "51430", "seller": "CPO SIEM51"}, {"id": "66955", "name": "MODULO - TINQUEUX - Pl. du commerce - T2", "address": "rue de l'ile de France", "city": "Tinqueux", "lat": 49.251015, "lon": 3.991429, "power": 18, "postal": "51430", "seller": "CPO SIEM51"}, {"id": "70244", "name": "MODULO - DORMANS - Gare - T2", "address": "Gare de Dormans", "city": "Dormans", "lat": 49.078606, "lon": 3.64144, "power": 18, "postal": "51700", "seller": "CPO SIEM51"}, {"id": "93668", "name": "MODULO - St BRICE  COURCELLES - 4 août 1789 - T2", "address": "4 août 1789", "city": "St Brice Courcelles", "lat": 49.26254, "lon": 3.981914, "power": 18, "postal": "51370", "seller": "CPO SIEM51"}, {"id": "93669", "name": "MODULO - St BRICE  COURCELLES - 4 août 1789 - T2", "address": "4 août 1789", "city": "St Brice Courcelles", "lat": 49.26254, "lon": 3.981914, "power": 18, "postal": "51370", "seller": "CPO SIEM51"}, {"id": "93748", "name": "MODULO - DAMERY - Pl. rue Paul Douce - T2", "address": "Place rue Paul Douce", "city": "Damery", "lat": 49.073952, "lon": 3.878221, "power": 18, "postal": "51480", "seller": "CPO SIEM51"}, {"id": "93749", "name": "MODULO - DAMERY - Pl. rue Paul Douce - T2", "address": "Place rue Paul Douce", "city": "Damery", "lat": 49.073952, "lon": 3.878221, "power": 18, "postal": "51480", "seller": "CPO SIEM51"}, {"id": "93789", "name": "MODULO - MONTMIRAIL - Pkg. Rochefoucauld - T2", "address": "rue des remparts de l'Est", "city": "Montmirail", "lat": 48.871712, "lon": 3.54109, "power": 18, "postal": "51210", "seller": "CPO SIEM51"}, {"id": "93790", "name": "MODULO - MONTMIRAIL - Pkg. Rochefoucauld - T2", "address": "rue des remparts de l'Est", "city": "Montmirail", "lat": 48.871712, "lon": 3.54109, "power": 18, "postal": "51210", "seller": "CPO SIEM51"}, {"id": "112429", "name": "MODULO - ST BRICE COURCELLE - Rue Libération - T2", "address": "Rue de la Libération", "city": "Saint Brice Courcelles", "lat": 49.262042, "lon": 3.98555, "power": 18, "postal": "51370", "seller": "CPO SIEM51"}, {"id": "112430", "name": "MODULO - ST BRICE COURCELLE - Rue Libération - T2", "address": "Rue de la Libération", "city": "Saint Brice Courcelles", "lat": 49.262042, "lon": 3.98555, "power": 18, "postal": "51370", "seller": "CPO SIEM51"}, {"id": "125305", "name": "MODULO - CHALONS - Pkg. Vaubecourt - T2", "address": "Parking Vaubecourt", "city": "Chalons en Champagne", "lat": 48.951826, "lon": 4.36403, "power": 22, "postal": "51000", "seller": "CPO SIEM51"}, {"id": "125306", "name": "MODULO - CHALONS - Pkg. Vaubecourt - CCS", "address": "Parking Vaubecourt", "city": "Chalons en Champagne", "lat": 48.951826, "lon": 4.36403, "power": 50, "postal": "51000", "seller": "CPO SIEM51"}, {"id": "127010", "name": "MODULO - VITRY - Av. du quai des fontaines - T2", "address": "Avenue du quai des fontaines", "city": "Vitry le François", "lat": 48.728361, "lon": 4.581681, "power": 22, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "127011", "name": "MODULO - VITRY - Av. du quai des fontaines - CCS", "address": "Avenue du quai des fontaines", "city": "Vitry le François", "lat": 48.728361, "lon": 4.581681, "power": 50, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "127637", "name": "MODULO - BUSSY LETTREE - Aéroport - T2", "address": "Aéroport Paris Vatry", "city": "Bussy Lettree", "lat": 48.780783, "lon": 4.190014, "power": 22, "postal": "51320", "seller": "CPO SIEM51"}, {"id": "127638", "name": "MODULO - BUSSY LETTREE - Aéroport - CCS", "address": "Aéroport Paris Vatry", "city": "Bussy Lettree", "lat": 48.780783, "lon": 4.190014, "power": 50, "postal": "51320", "seller": "CPO SIEM51"}, {"id": "128309", "name": "MODULO - LA VEUVE - Pkg. Restaurant - T2", "address": "Rue de l'aubepine parking restaurant le delko", "city": "La VEUVE", "lat": 49.038165, "lon": 4.322721, "power": 22, "postal": "51520", "seller": "CPO SIEM51"}, {"id": "128310", "name": "MODULO - LA VEUVE - Pkg. Restaurant - CCS", "address": "Rue de l'aubepine parking restaurant le delko", "city": "La VEUVE", "lat": 49.038165, "lon": 4.322721, "power": 50, "postal": "51520", "seller": "CPO SIEM51"}, {"id": "151675", "name": "MODULO - ANGLURE - Pl. de la République - T2", "address": "2 Place de la République", "city": "Anglure", "lat": 48.58333, "lon": 3.814318, "power": 18, "postal": "51260", "seller": "CPO SIEM51"}, {"id": "175071", "name": "MODULO - REIMS - René Descartes - T2", "address": "27 Rue René Descartes", "city": "Reims", "lat": 49.2284383, "lon": 4.0361786, "power": 18, "postal": "51110", "seller": "CPO SIEM51"}, {"id": "175072", "name": "MODULO - REIMS - René Descartes - T2", "address": "27 Rue René Descartes", "city": "Reims", "lat": 49.2284383, "lon": 4.0361786, "power": 18, "postal": "51110", "seller": "CPO SIEM51"}, {"id": "216560", "name": "MODULO - DORMANS - Gare - T2", "address": "Gare de Dormans", "city": "Dormans", "lat": 49.078606, "lon": 3.64144, "power": 18, "postal": "51700", "seller": "CPO SIEM51"}, {"id": "221043", "name": "MODULO - BETHENY - Rue Paul Emile Victor - T2", "address": "Rue Paul Emile Victor", "city": "Betheny", "lat": 49.287623, "lon": 4.050241, "power": 18, "postal": "51450", "seller": "CPO SIEM51"}, {"id": "221044", "name": "MODULO - BETHENY - Rue Paul Emile Victor - T2", "address": "Rue Paul Emile Victor", "city": "Betheny", "lat": 49.287623, "lon": 4.050241, "power": 18, "postal": "51450", "seller": "CPO SIEM51"}, {"id": "239420", "name": "MODULO- VIENNE-LE-CHATEAU - Rue Corvée - T2", "address": "Rue de la corvée", "city": "Vienne-le-Château", "lat": 49.188751, "lon": 4.884297, "power": 18, "postal": "51621", "seller": "CPO SIEM51"}, {"id": "239421", "name": "MODULO- VIENNE-LE-CHATEAU - Rue Corvée - T2", "address": "Rue de la corvée", "city": "Vienne-le-Château", "lat": 49.188751, "lon": 4.884297, "power": 18, "postal": "51621", "seller": "CPO SIEM51"}, {"id": "260535", "name": "MODULO - REIMS - Rue Dumont d'Urville Pkg.  - T2", "address": "Avenue George HODIN", "city": "REIMS", "lat": 49.224981, "lon": 4.03755, "power": 22, "postal": "51100", "seller": "CPO SIEM51"}, {"id": "260536", "name": "MODULO - REIMS - Rue Dumont d'Urville Pkg.  - T2", "address": "Avenue George HODIN", "city": "REIMS", "lat": 49.224981, "lon": 4.03755, "power": 22, "postal": "51100", "seller": "CPO SIEM51"}, {"id": "260681", "name": "MODULO - VITRY LE FRANCOIS - Pl. de la gare - T2", "address": "2 Place de la Gare", "city": "Vitry le François", "lat": 48.718468, "lon": 4.587612, "power": 22, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "260682", "name": "MODULO - VITRY LE FRANCOIS - Pl. de la gare - T2", "address": "2 Place de la Gare", "city": "Vitry le François", "lat": 48.718468, "lon": 4.587612, "power": 22, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "260698", "name": "MODULO - VITRY LE FRANCOIS - rue du vieux port - T2", "address": "3 RUE DU VIEUX PORT", "city": "VITRY-LE-FRANCOIS", "lat": 48.726232, "lon": 4.591346, "power": 22, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "260699", "name": "MODULO - VITRY LE FRANCOIS - rue du vieux port - T2", "address": "3 RUE DU VIEUX PORT", "city": "VITRY-LE-FRANCOIS", "lat": 48.726232, "lon": 4.591346, "power": 22, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "260706", "name": "MODULO - VITRY LE FRANCOIS - Pl. d'armes - T2", "address": "23 Place d'Armres", "city": "VITRY-LE-FRANCOIS", "lat": 48.725561, "lon": 4.585671, "power": 22, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "260707", "name": "MODULO - VITRY LE FRANCOIS - Pl. d'armes - T2", "address": "23 Place d'Armres", "city": "VITRY-LE-FRANCOIS", "lat": 48.725561, "lon": 4.585671, "power": 22, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "260714", "name": "MODULO - VITRY LE FRANCOIS - Pl. du général Giraud - T2", "address": "5 PLACE DU GENERAL GIRAUD", "city": "VITRY-LE-FRANCOIS", "lat": 48.723506, "lon": 4.583232, "power": 18, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "260715", "name": "MODULO - VITRY LE FRANCOIS - Pl. du général Giraud - T2", "address": "5 PLACE DU GENERAL GIRAUD", "city": "VITRY-LE-FRANCOIS", "lat": 48.723506, "lon": 4.583232, "power": 18, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "260727", "name": "MODULO - VITRY LE FRANCOIS - rue de la couronne - T2", "address": "6 Rue de la couronne des Indes", "city": "VITRY-LE-FRANCOIS", "lat": 48.72729, "lon": 4.576576, "power": 22, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "260728", "name": "MODULO - VITRY LE FRANCOIS - rue de la couronne - T2", "address": "6 Rue de la couronne des Indes", "city": "VITRY-LE-FRANCOIS", "lat": 48.72729, "lon": 4.576576, "power": 22, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "260753", "name": "MODULO - VITRY LE FRANCOIS - Rue Charles Simon - T2", "address": "Rue Charles SIMON", "city": "VITRY-LE-FRANCOIS", "lat": 48.71551, "lon": 4.597991, "power": 22, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "260754", "name": "MODULO - VITRY LE FRANCOIS - Rue Charles Simon - T2", "address": "Rue Charles SIMON", "city": "VITRY-LE-FRANCOIS", "lat": 48.71551, "lon": 4.597991, "power": 22, "postal": "51300", "seller": "CPO SIEM51"}, {"id": "35483", "name": "MODULO - MOUZON - Rue du collège - T2", "address": "Rue du collége", "city": "Mouzon", "lat": 49.606, "lon": 5.0775, "power": 18, "postal": "08210", "seller": "CPO FDEA 08"}, {"id": "35484", "name": "MODULO - MOUZON - Rue du collège - T2", "address": "Rue du collége", "city": "Mouzon", "lat": 49.606, "lon": 5.0775, "power": 18, "postal": "08210", "seller": "CPO FDEA 08"}, {"id": "35885", "name": "MODULO - DOUZY - Pl. Verte - T2", "address": "Place Verte", "city": "Douzy", "lat": 49.6695, "lon": 5.044, "power": 18, "postal": "08410", "seller": "CPO FDEA 08"}, {"id": "35886", "name": "MODULO - DOUZY - Pl. Verte - T2", "address": "Place Verte", "city": "Douzy", "lat": 49.6695, "lon": 5.044, "power": 18, "postal": "08410", "seller": "CPO FDEA 08"}, {"id": "35991", "name": "MODULO - CARIGNAN - Rue du parc - T2", "address": "Rue du parc", "city": "Carignan", "lat": 49.6304, "lon": 5.1669, "power": 18, "postal": "08110", "seller": "CPO FDEA 08"}, {"id": "46433", "name": "MODULO - RETHEL - Pkg. Pl. Victor Hugo - T2", "address": "Place Victor Hugo", "city": "RETHEL", "lat": 49.504894, "lon": 4.369649, "power": 18, "postal": "08300", "seller": "CPO FDEA 08"}, {"id": "46434", "name": "MODULO - RETHEL - Pkg. Pl. Victor Hugo - T2", "address": "Place Victor Hugo", "city": "RETHEL", "lat": 49.504894, "lon": 4.369649, "power": 18, "postal": "08300", "seller": "CPO FDEA 08"}, {"id": "46444", "name": "MODULO - RETHEL - Pl. de la république - T2", "address": "Place de la République", "city": "RETHEL", "lat": 49.508675, "lon": 4.365318, "power": 18, "postal": "08300", "seller": "CPO FDEA 08"}, {"id": "46445", "name": "MODULO - RETHEL - Pl. de la république - T2", "address": "Place de la République", "city": "RETHEL", "lat": 49.508675, "lon": 4.365318, "power": 18, "postal": "08300", "seller": "CPO FDEA 08"}, {"id": "46467", "name": "MODULO - BRIENNE SUR AISNE - Pkg. covoiturage - T2", "address": "Parking Co-voiturage", "city": "BRIENNE SUR AISNE", "lat": 49.428454, "lon": 4.04481, "power": 18, "postal": "08190", "seller": "CPO FDEA 08"}, {"id": "46468", "name": "MODULO - BRIENNE SUR AISNE - Pkg. covoiturage - T2", "address": "Parking Co-voiturage", "city": "BRIENNE SUR AISNE", "lat": 49.428454, "lon": 4.04481, "power": 18, "postal": "08190", "seller": "CPO FDEA 08"}, {"id": "57419", "name": "MODULO - CARIGNAN - Rue du parc - T2", "address": "Rue du parc", "city": "Carignan", "lat": 49.6304, "lon": 5.1669, "power": 18, "postal": "08110", "seller": "CPO FDEA 08"}, {"id": "57517", "name": "MODULO - BUZANCY - Pkg. proxi - CCS", "address": "Parking Proxi", "city": "BUZANCY", "lat": 49.42865147, "lon": 4.95468476, "power": 24, "postal": "08240", "seller": "CPO FDEA 08"}, {"id": "57518", "name": "MODULO - BUZANCY - Pkg. proxi - T2", "address": "Parking Proxi", "city": "BUZANCY", "lat": 49.42865147, "lon": 4.95468476, "power": 22, "postal": "08240", "seller": "CPO FDEA 08"}, {"id": "57519", "name": "MODULO - REMILLY AILLICOURT - Rue Raucourt - CCS", "address": "Rue de Raucourt", "city": "REMILLY AILLICOURT", "lat": 49.651375, "lon": 4.99298, "power": 24, "postal": "08450", "seller": "CPO FDEA 08"}, {"id": "57520", "name": "MODULO - REMILLY AILLICOURT - Rue Raucourt - T2", "address": "Rue de Raucourt", "city": "REMILLY AILLICOURT", "lat": 49.651375, "lon": 4.99298, "power": 22, "postal": "08450", "seller": "CPO FDEA 08"}, {"id": "57539", "name": "MODULO - RAUCOURT ET FLABA - Pl. de la Halle - CCS", "address": "Place de la Halle", "city": "RAUCOURT ET FLABA", "lat": 49.6017966, "lon": 4.9571741, "power": 24, "postal": "08450", "seller": "CPO FDEA 08"}, {"id": "57540", "name": "MODULO - RAUCOURT ET FLABA - Pl. de la Halle - T2", "address": "Place de la Halle", "city": "RAUCOURT ET FLABA", "lat": 49.6017966, "lon": 4.9571741, "power": 22, "postal": "08450", "seller": "CPO FDEA 08"}, {"id": "57541", "name": "MODULO - MONTHERMÉ - Pl. J. Batiste Clément - CCS", "address": "Place Jean Baptiste Clément", "city": "MONTHERME", "lat": 49.8851886, "lon": 4.7385525, "power": 24, "postal": "08800", "seller": "CPO FDEA 08"}, {"id": "57542", "name": "MODULO - MONTHERMÉ - Pl. J. Batiste Clément - T2", "address": "Place Jean Baptiste Clément", "city": "MONTHERME", "lat": 49.8851886, "lon": 4.7385525, "power": 22, "postal": "08800", "seller": "CPO FDEA 08"}, {"id": "57561", "name": "MODULO - HAYBES - Pl. de la mairie - CCS", "address": "Place de l'Hôtel de Ville", "city": "HAYBES", "lat": 50.010736, "lon": 4.707178, "power": 24, "postal": "08170", "seller": "CPO FDEA 08"}, {"id": "57562", "name": "MODULO - HAYBES - Pl. de la mairie - T2", "address": "Place de l'Hôtel de Ville", "city": "HAYBES", "lat": 50.010736, "lon": 4.707178, "power": 22, "postal": "08170", "seller": "CPO FDEA 08"}, {"id": "57563", "name": "MODULO - ASFELD - Pl. Grand Cour - CCS", "address": "Place Grand Cour", "city": "ASFELD", "lat": 49.468399, "lon": 4.117, "power": 24, "postal": "08190", "seller": "CPO FDEA 08"}, {"id": "57564", "name": "MODULO - ASFELD - Pl. Grand Cour - T2", "address": "Place Grand Cour", "city": "ASFELD", "lat": 49.468399, "lon": 4.117, "power": 22, "postal": "08190", "seller": "CPO FDEA 08"}, {"id": "57592", "name": "MODULO - SIGNY L 'ABBAYE - Pl. Arist. Briand - CCS", "address": "Place Aristide Briand", "city": "SIGNY L'ABBAYE", "lat": 49.698213, "lon": 4.419153, "power": 24, "postal": "08460", "seller": "CPO FDEA 08"}, {"id": "57593", "name": "MODULO - SIGNY L 'ABBAYE - Pl. Arist. Briand - T2", "address": "Place Aristide Briand", "city": "SIGNY L'ABBAYE", "lat": 49.698213, "lon": 4.419153, "power": 22, "postal": "08460", "seller": "CPO FDEA 08"}, {"id": "57595", "name": "MODULO - JUNIVILLE - Av. de Quimper - CCS", "address": "Avenue de QUimper", "city": "JUNIVILLE", "lat": 49.395725, "lon": 4.383278, "power": 24, "postal": "08310", "seller": "CPO FDEA 08"}, {"id": "57596", "name": "MODULO - JUNIVILLE - Av. de Quimper - T2", "address": "Avenue de QUimper", "city": "JUNIVILLE", "lat": 49.395725, "lon": 4.383278, "power": 22, "postal": "08310", "seller": "CPO FDEA 08"}, {"id": "57599", "name": "MODULO - ATTIGNY - Rue Verlaine - CCS", "address": "Rue Verlaine", "city": "ATTIGNY", "lat": 49.474329, "lon": 4.578276, "power": 24, "postal": "08130", "seller": "CPO FDEA 08"}, {"id": "57600", "name": "MODULO - ATTIGNY - Rue Verlaine - T2", "address": "Rue Verlaine", "city": "ATTIGNY", "lat": 49.474329, "lon": 4.578276, "power": 22, "postal": "08130", "seller": "CPO FDEA 08"}, {"id": "57604", "name": "MODULO - LES HTES RIVIERES - Pl. de mairie - CCS", "address": "Place de la Mairie- Parking Poste", "city": "LES HAUTES RIVIERES", "lat": 49.8835415, "lon": 4.8428651, "power": 24, "postal": "08800", "seller": "CPO FDEA 08"}, {"id": "57605", "name": "MODULO - LES HTES RIVIERES - Pl. de mairie - T2", "address": "Place de la Mairie- Parking Poste", "city": "LES HAUTES RIVIERES", "lat": 49.8835415, "lon": 4.8428651, "power": 22, "postal": "08800", "seller": "CPO FDEA 08"}, {"id": "57608", "name": "MODULO - MACHAULT - Pl. de la mairie - CCS", "address": "Place de la Mairie", "city": "MACHAULT", "lat": 49.3549237, "lon": 4.4994472, "power": 24, "postal": "08310", "seller": "CPO FDEA 08"}, {"id": "57609", "name": "MODULO - MACHAULT - Pl. de la mairie - T2", "address": "Place de la Mairie", "city": "MACHAULT", "lat": 49.3549237, "lon": 4.4994472, "power": 22, "postal": "08310", "seller": "CPO FDEA 08"}, {"id": "57612", "name": "MODULO - THILAY - Couture d'en Bas - CCS", "address": "Couture d'en Bas", "city": "THILAY", "lat": 49.8705493, "lon": 4.8068565, "power": 24, "postal": "08800", "seller": "CPO FDEA 08"}, {"id": "57613", "name": "MODULO - THILAY - Couture d'en Bas - T2", "address": "Couture d'en Bas", "city": "THILAY", "lat": 49.8705493, "lon": 4.8068565, "power": 22, "postal": "08800", "seller": "CPO FDEA 08"}, {"id": "57615", "name": "MODULO - LES MAZURES - Rue des Hayettes - CCS", "address": "Rue des Hayettes", "city": "LES MAZURES", "lat": 49.8900512, "lon": 4.6266657, "power": 24, "postal": "08500", "seller": "CPO FDEA 08"}, {"id": "57616", "name": "MODULO - LES MAZURES - Rue des Hayettes - T2", "address": "Rue des Hayettes", "city": "LES MAZURES", "lat": 49.8900512, "lon": 4.6266657, "power": 22, "postal": "08500", "seller": "CPO FDEA 08"}, {"id": "57619", "name": "MODULO - VOUZIERS - Rue du Champ de Foire - CCS", "address": "Rue du Champ de Foire", "city": "VOUZIER", "lat": 49.400247, "lon": 4.70136, "power": 24, "postal": "08400", "seller": "CPO FDEA 08"}, {"id": "57620", "name": "MODULO - VOUZIERS - Rue du Champ de Foire - T2", "address": "Rue du Champ de Foire", "city": "VOUZIER", "lat": 49.400247, "lon": 4.70136, "power": 22, "postal": "08400", "seller": "CPO FDEA 08"}, {"id": "57623", "name": "MODULO - RIMOGNE- Rue de la gare - CCS", "address": "Rue de la Gare", "city": "RIMOGNE", "lat": 49.84184225, "lon": 4.539584, "power": 24, "postal": "08150", "seller": "CPO FDEA 08"}, {"id": "57624", "name": "MODULO - RIMOGNE- Rue de la gare - T2", "address": "Rue de la Gare", "city": "RIMOGNE", "lat": 49.84184225, "lon": 4.539584, "power": 22, "postal": "08150", "seller": "CPO FDEA 08"}, {"id": "57625", "name": "MODULO - LUCQUY - Gare - CCS", "address": "Gare de Lucquy", "city": "LUCQUY", "lat": 49.52365624, "lon": 4.47380011, "power": 24, "postal": "08300", "seller": "CPO FDEA 08"}, {"id": "57626", "name": "MODULO - LUCQUY - Gare - T2", "address": "Gare de Lucquy", "city": "LUCQUY", "lat": 49.52365624, "lon": 4.47380011, "power": 22, "postal": "08300", "seller": "CPO FDEA 08"}, {"id": "57627", "name": "MODULO - SIGNY LE PETIT - Pl. de l'église - CCS", "address": "Place de l'Eglise", "city": "SIGNY LE PETIT", "lat": 49.90318522, "lon": 4.2791856, "power": 24, "postal": "08380", "seller": "CPO FDEA 08"}, {"id": "57628", "name": "MODULO - SIGNY LE PETIT - Pl. de l'église - T2", "address": "Place de l'Eglise", "city": "SIGNY LE PETIT", "lat": 49.90318522, "lon": 4.2791856, "power": 22, "postal": "08380", "seller": "CPO FDEA 08"}, {"id": "57629", "name": "MODULO - VOUZIERS - Rue Gambetta - CCS", "address": "Rue Gambetta", "city": "VOUZIERS", "lat": 49.3958749, "lon": 4.6997613, "power": 24, "postal": "08400", "seller": "CPO FDEA 08"}, {"id": "57630", "name": "MODULO - VOUZIERS - Rue Gambetta - T2", "address": "Rue Gambetta", "city": "VOUZIERS", "lat": 49.3958749, "lon": 4.6997613, "power": 22, "postal": "08400", "seller": "CPO FDEA 08"}, {"id": "57633", "name": "MODULO - RENWEZ - Pl. de l'église - CCS", "address": "Place de l'Eglise", "city": "RENWEZ", "lat": 49.83827658, "lon": 4.60301278, "power": 24, "postal": "08150", "seller": "CPO FDEA 08"}, {"id": "57634", "name": "MODULO - RENWEZ - Pl. de l'église - T2", "address": "Place de l'Eglise", "city": "RENWEZ", "lat": 49.83827658, "lon": 4.60301278, "power": 22, "postal": "08150", "seller": "CPO FDEA 08"}, {"id": "57637", "name": "MODULO - BOGNY SUR MEUSE - Pl. Danton - CCS", "address": "Place Danton", "city": "BOGNY SUR MEUSE", "lat": 49.851378, "lon": 4.7658905, "power": 24, "postal": "08120", "seller": "CPO FDEA 08"}, {"id": "57638", "name": "MODULO - BOGNY SUR MEUSE - Pl. Danton - T2", "address": "Place Danton", "city": "BOGNY SUR MEUSE", "lat": 49.851378, "lon": 4.7658905, "power": 22, "postal": "08120", "seller": "CPO FDEA 08"}, {"id": "57639", "name": "MODULO - CHOOZ - Rue Paul Emile Janson - CCS", "address": "Rue Paul Emile Janson", "city": "CHOOZ", "lat": 50.10205, "lon": 4.807788, "power": 24, "postal": "08600", "seller": "CPO FDEA 08"}, {"id": "57640", "name": "MODULO - CHOOZ - Rue Paul Emile Janson - T2", "address": "Rue Paul Emile Janson", "city": "CHOOZ", "lat": 50.10205, "lon": 4.807788, "power": 22, "postal": "08600", "seller": "CPO FDEA 08"}, {"id": "57685", "name": "MODULO - FUMAY - Pl. Aristide Briand - CCS", "address": "Place Aristide Briand", "city": "FUMAY", "lat": 49.992544, "lon": 4.702371, "power": 24, "postal": "08171", "seller": "CPO FDEA 08"}, {"id": "57686", "name": "MODULO - FUMAY - Pl. Aristide Briand - T2", "address": "Place Aristide Briand", "city": "FUMAY", "lat": 49.992544, "lon": 4.702371, "power": 22, "postal": "08171", "seller": "CPO FDEA 08"}, {"id": "57687", "name": "MODULO - ROUVROY SUR AUDRY - Grande rue - CCS", "address": "Grande Rue", "city": "ROUVROY SUR AUDRY", "lat": 49.78809369, "lon": 4.49431027, "power": 24, "postal": "08150", "seller": "CPO FDEA 08"}, {"id": "57688", "name": "MODULO - ROUVROY SUR AUDRY - Grande rue - T2", "address": "Grande Rue", "city": "ROUVROY SUR AUDRY", "lat": 49.78809369, "lon": 4.49431027, "power": 22, "postal": "08150", "seller": "CPO FDEA 08"}, {"id": "57691", "name": "MODULO - MONTCORNET - Village historique - CCS", "address": "Village Historique", "city": "MONTCORNET", "lat": 49.828116, "lon": 4.625257, "power": 24, "postal": "08090", "seller": "CPO FDEA 08"}, {"id": "57692", "name": "MODULO - MONTCORNET - Village historique - T2", "address": "Village Historique", "city": "MONTCORNET", "lat": 49.828116, "lon": 4.625257, "power": 22, "postal": "08090", "seller": "CPO FDEA 08"}, {"id": "57693", "name": "MODULO - ROCROI - Rue Noël Champagne - CCS", "address": "Rue Noël Champagne", "city": "ROCROI", "lat": 49.9245181, "lon": 4.5209877, "power": 24, "postal": "08230", "seller": "CPO FDEA 08"}, {"id": "57694", "name": "MODULO - ROCROI - Rue Noël Champagne - T2", "address": "Rue Noël Champagne", "city": "ROCROI", "lat": 49.9245181, "lon": 4.5209877, "power": 22, "postal": "08230", "seller": "CPO FDEA 08"}, {"id": "57697", "name": "MODULO - BAIRON  - Pl. mairie - CCS", "address": "Place Mairie", "city": "BAIRON ET SES ENVIRONS", "lat": 49.513165, "lon": 4.763445, "power": 24, "postal": "08390", "seller": "CPO FDEA 08"}, {"id": "57698", "name": "MODULO - BAIRON - Pl. mairie - T2", "address": "Place Mairie", "city": "BAIRON ET SES ENVIRONS", "lat": 49.513165, "lon": 4.763445, "power": 22, "postal": "08390", "seller": "CPO FDEA 08"}, {"id": "57702", "name": "MODULO - MARGUT - Rue de la poste - CCS", "address": "Rue de la Poste", "city": "MARGUT", "lat": 49.584589, "lon": 5.264165, "power": 24, "postal": "08370", "seller": "CPO FDEA 08"}, {"id": "57703", "name": "MODULO - MARGUT - Rue de la poste - T2", "address": "Rue de la Poste", "city": "MARGUT", "lat": 49.584589, "lon": 5.264165, "power": 22, "postal": "08370", "seller": "CPO FDEA 08"}, {"id": "57716", "name": "MODULO - MONTHOIS - Pl. de la mairie - CCS", "address": "Place de la Marie", "city": "MONTHOIS", "lat": 49.3121893, "lon": 4.7089428, "power": 24, "postal": "08400", "seller": "CPO FDEA 08"}, {"id": "57717", "name": "MODULO - MONTHOIS - Pl. de la mairie - T2", "address": "Place de la Marie", "city": "MONTHOIS", "lat": 49.3121893, "lon": 4.7089428, "power": 22, "postal": "08400", "seller": "CPO FDEA 08"}, {"id": "57722", "name": "MODULO - BOGNY SUR MEUSE - Air camping car - CCS", "address": "Aire Camping Car", "city": "BOGNY SUR MEUSE", "lat": 49.858676, "lon": 4.744732, "power": 24, "postal": "08120", "seller": "CPO FDEA 08"}, {"id": "57723", "name": "MODULO - BOGNY SUR MEUSE - Air camping car - T2", "address": "Aire Camping Car", "city": "BOGNY SUR MEUSE", "lat": 49.858676, "lon": 4.744732, "power": 22, "postal": "08120", "seller": "CPO FDEA 08"}, {"id": "57724", "name": "MODULO - LIART - Pl. de la mairie - CCS", "address": "Place de la Mairie", "city": "LIART", "lat": 49.76917773, "lon": 4.34044107, "power": 24, "postal": "08290", "seller": "CPO FDEA 08"}, {"id": "57725", "name": "MODULO - LIART - Pl. de la mairie - T2", "address": "Place de la Mairie", "city": "LIART", "lat": 49.76917773, "lon": 4.34044107, "power": 22, "postal": "08290", "seller": "CPO FDEA 08"}, {"id": "57726", "name": "MODULO - LES MAZURES - Centre congrès - CCS", "address": "Centre des Congrès", "city": "LES MAZURES", "lat": 49.8733253, "lon": 4.5998758, "power": 24, "postal": "08500", "seller": "CPO FDEA 08"}, {"id": "57727", "name": "MODULO - LES MAZURES - Centre congrès - T2", "address": "Centre des Congrès", "city": "LES MAZURES", "lat": 49.8733253, "lon": 4.5998758, "power": 22, "postal": "08500", "seller": "CPO FDEA 08"}, {"id": "127000", "name": "MODULO - GIVET - Pl. Jacques Sourdille - T2", "address": "Place Jacques Sourdille", "city": "GIVET", "lat": 50.135799, "lon": 4.821632, "power": 18, "postal": "08600", "seller": "CPO FDEA 08"}, {"id": "127001", "name": "MODULO - GIVET - Pl. Jacques Sourdille - CCS", "address": "Place Jacques Sourdille", "city": "GIVET", "lat": 50.135799, "lon": 4.821632, "power": 50, "postal": "08600", "seller": "CPO FDEA 08"}, {"id": "144222", "name": "MODULO - GRANDPRE - Rue de Montlix - T2", "address": "5 Rue de Montlix", "city": "GRANDPRE", "lat": 49.339947, "lon": 4.870171, "power": 22, "postal": "08250", "seller": "CPO FDEA 08"}, {"id": "144223", "name": "MODULO - GRANDPRE - Rue de Montlix - CCS", "address": "5 Rue de Montlix", "city": "GRANDPRE", "lat": 49.339947, "lon": 4.870171, "power": 24, "postal": "08250", "seller": "CPO FDEA 08"}, {"id": "200426", "name": "MODULO - BAIRON - Lac Bairon - T2", "address": "Lac Bairon", "city": "BAIRON ET SES ENVIRONS", "lat": 49.52675593, "lon": 4.78298858, "power": 22, "postal": "08390", "seller": "CPO FDEA 08"}, {"id": "200427", "name": "MODULO - BAIRON - Lac Bairon - CCS", "address": "Lac Bairon", "city": "BAIRON ET SES ENVIRONS", "lat": 49.52675593, "lon": 4.78298858, "power": 24, "postal": "08390", "seller": "CPO FDEA 08"}, {"id": "240750", "name": "MODULO - MAUBERT FONTAINE - Rte. d'Hirson - T2", "address": "50 Route d'Hirson", "city": "MAUBERT FONTAINE", "lat": 49.8695408, "lon": 4.4275687, "power": 22, "postal": "08260", "seller": "CPO FDEA 08"}, {"id": "240751", "name": "MODULO - MAUBERT FONTAINE - Rte. d'Hirson - CCS", "address": "50 Route d'Hirson", "city": "MAUBERT FONTAINE", "lat": 49.8695408, "lon": 4.4275687, "power": 24, "postal": "08260", "seller": "CPO FDEA 08"}, {"id": "288006", "name": "MODULO - SEUIL - Pl. du Village - T2", "address": "Place du Village", "city": "SEUIL", "lat": 49.481342, "lon": 4.454155, "power": 22, "postal": "08300", "seller": "CPO FDEA 08"}, {"id": "288007", "name": "MODULO - SEUIL - Pl. du Village - CCS", "address": "Place du Village", "city": "SEUIL", "lat": 49.481342, "lon": 4.454155, "power": 24, "postal": "08300", "seller": "CPO FDEA 08"}, {"id": "300690", "name": "MODULO - LAUNOIS SUR VENCE - Rue Louis Joly - T2", "address": "1 Rue Louis Joly", "city": "LAUNOIS SUR VENCE", "lat": 49.654708, "lon": 4.54027, "power": 18, "postal": "08430", "seller": "CPO FDEA 08"}, {"id": "300691", "name": "MODULO - LAUNOIS SUR VENCE - Rue Louis Joly - T2", "address": "1 Rue Louis Joly", "city": "LAUNOIS SUR VENCE", "lat": 49.654708, "lon": 4.54027, "power": 18, "postal": "08430", "seller": "CPO FDEA 08"}, {"id": "302400", "name": "MODULO - POIX TERRON - Rue de la gare - T2", "address": "23 rue de la gare", "city": "Poix terron", "lat": 49.64932251, "lon": 4.63893986, "power": 22, "postal": "08430", "seller": "CPO FDEA 08"}, {"id": "302401", "name": "MODULO - POIX TERRON - Rue de la gare - T2", "address": "23 rue de la gare", "city": "Poix terron", "lat": 49.64932251, "lon": 4.63893986, "power": 22, "postal": "08430", "seller": "CPO FDEA 08"}, {"id": "141409", "name": "MODULO - CHALONS - Rue Général Edmond Buat - T2", "address": "Rue Général Edmond Buat", "city": "CHALON EN CHAMPAGNE", "lat": 48.964168, "lon": 4.36487, "power": 18, "postal": "51000", "seller": "Ville Chalons-en-Champagne"}, {"id": "141410", "name": "MODULO - CHALONS - Rue Général Edmond Buat - T2", "address": "Rue Général Edmond Buat", "city": "CHALON EN CHAMPAGNE", "lat": 48.964168, "lon": 4.36487, "power": 18, "postal": "51000", "seller": "Ville Chalons-en-Champagne"}, {"id": "141854", "name": "MODULO - CHALONS - Rue Flocmagny - T2", "address": "Rue Flocmagny", "city": "CHALONS EN CHAMPAGNE", "lat": 48.957709, "lon": 4.366913, "power": 18, "postal": "51000", "seller": "Ville Chalons-en-Champagne"}, {"id": "141855", "name": "MODULO - CHALONS - Rue Flocmagny - T2", "address": "Rue Flocmagny", "city": "CHALONS EN CHAMPAGNE", "lat": 48.957709, "lon": 4.366913, "power": 18, "postal": "51000", "seller": "Ville Chalons-en-Champagne"}, {"id": "147588", "name": "MODULO - CHALONS - Chaussée du port - T2", "address": "2 Chau. du Port", "city": "Chalons-en-Champagne", "lat": 48.95970027, "lon": 4.35691418, "power": 11, "postal": "51000", "seller": "Ville Chalons-en-Champagne"}, {"id": "174704", "name": "MODULO - CHALONS - Rue Georges Barbier - T2", "address": "Parking Centre commercial Rue Georges Barbier", "city": "CHALON EN CHAMPAGNE", "lat": 48.944019, "lon": 4.369254, "power": 18, "postal": "51000", "seller": "Ville Chalons-en-Champagne"}, {"id": "174705", "name": "MODULO - CHALONS - Rue Georges Barbier - T2", "address": "Parking Centre commercial Rue Georges Barbier", "city": "CHALON EN CHAMPAGNE", "lat": 48.944019, "lon": 4.369254, "power": 18, "postal": "51000", "seller": "Ville Chalons-en-Champagne"}, {"id": "174726", "name": "MODULO - CHALONS - Rue Robert Galley - T2", "address": "Rue Robert Galley", "city": "CHALONS EN CHAMPAGNE", "lat": 48.955492, "lon": 4.346609, "power": 18, "postal": "51000", "seller": "Ville Chalons-en-Champagne"}, {"id": "174727", "name": "MODULO - CHALONS - Rue Robert Galley - T2", "address": "Rue Robert Galley", "city": "CHALONS EN CHAMPAGNE", "lat": 48.955492, "lon": 4.346609, "power": 18, "postal": "51000", "seller": "Ville Chalons-en-Champagne"}, {"id": "178463", "name": "MODULO - CHALONS - Chaussée du port - T2", "address": "Chaussée du Port", "city": "Châlons-en-champagne", "lat": 48.9596766, "lon": 4.3568297, "power": 18, "postal": "51000", "seller": "Ville Chalons-en-Champagne"}, {"id": "178475", "name": "MODULO - CHALONS - Rue Victor Hugo - T2", "address": "Rue Victor Hugo", "city": "Chalons-en-Champagne", "lat": 48.954207, "lon": 4.361585, "power": 18, "postal": "51000", "seller": "Ville Chalons-en-Champagne"}, {"id": "178476", "name": "MODULO - CHALONS - Rue Victor Hugo - T2", "address": "Rue Victor Hugo", "city": "Chalons-en-Champagne", "lat": 48.954207, "lon": 4.361585, "power": 22, "postal": "51000", "seller": "Ville Chalons-en-Champagne"}, {"id": "196410", "name": "MODULO - CHALONS - Pl. monseigneur Tissier - T2", "address": "Chalons place monseigneur Tissier", "city": "Chalons en champagne", "lat": 48.957021, "lon": 4.364476, "power": 18, "postal": "51000", "seller": "Ville Chalons-en-Champagne"}, {"id": "196411", "name": "MODULO - CHALONS - Pl. monseigneur Tissier - T2", "address": "Chalons place monseigneur Tissier", "city": "Chalons en champagne", "lat": 48.957021, "lon": 4.364476, "power": 18, "postal": "51000", "seller": "Ville Chalons-en-Champagne"}];
+
+function powerColor(p) {
+  if (p === 0) return '#9e9e9e';
+  if (p <= 16) return '#1565c0';
+  if (p <= 22) return '#2e7d32';
+  return '#e65100';
+}
+
+function makeIcon(color, selColor) {
+  const cls = selColor ? ` selected-${selColor}` : '';
+  return L.divIcon({
+    className: '',
+    html: `<div class="marker-pin${cls}" style="${selColor ? '' : 'background:'+color}"></div>`,
+    iconSize: [22, 22],
+    iconAnchor: [11, 22],
+    popupAnchor: [0, -22]
+  });
+}
+
+const SEL_STORAGE_KEY = 'bornes_08_51_selection';
+
+function loadSelection() {
+  try {
+    const raw = localStorage.getItem(SEL_STORAGE_KEY);
+    if (!raw) return { red: new Set(), blue: new Set() };
+    const obj = JSON.parse(raw);
+    // Compatibilité avec l'ancien format (simple tableau = sélection rouge)
+    if (Array.isArray(obj)) return { red: new Set(obj), blue: new Set() };
+    return {
+      red: new Set(Array.isArray(obj.red) ? obj.red : []),
+      blue: new Set(Array.isArray(obj.blue) ? obj.blue : [])
+    };
+  } catch (e) {
+    return { red: new Set(), blue: new Set() };
+  }
+}
+
+function saveSelection() {
+  try {
+    localStorage.setItem(SEL_STORAGE_KEY, JSON.stringify({
+      red: Array.from(selection.red),
+      blue: Array.from(selection.blue)
+    }));
+  } catch (e) {
+    // stockage indisponible (mode privé, etc.) : on continue sans persistance
+  }
+}
+
+const selection = loadSelection();
+let activeColor = 'red';
+
+function getSelColor(id) {
+  const r = selection.red.has(id);
+  const b = selection.blue.has(id);
+  if (r && b) return 'both';
+  if (r) return 'red';
+  if (b) return 'blue';
+  return null;
+}
+
+function isSelected(id) {
+  return selection.red.has(id) || selection.blue.has(id);
+}
+
+const map = L.map('map', { zoomControl: false, tap: true }).setView([49.15, 4.55], 9);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+const cluster = L.markerClusterGroup({
+  maxClusterRadius: 45,
+  spiderfyOnMaxZoom: true,
+  disableClusteringAtZoom: 16,
+  iconCreateFunction: function(clusterObj) {
+    const childMarkers = clusterObj.getAllChildMarkers();
+    const count = childMarkers.length;
+    const redCount = childMarkers.filter(m => selection.red.has(m._station.id)).length;
+    const blueCount = childMarkers.filter(m => selection.blue.has(m._station.id)).length;
+    const selCount = redCount + blueCount;
+    const hasSelection = selCount > 0;
+
+    let bg = 'rgba(30,64,110,0.9)'; // couleur par défaut (pas de sélection)
+    if (redCount > 0 && blueCount > 0) {
+      bg = 'linear-gradient(90deg, #c62828 0%, #c62828 50%, #1565c0 50%, #1565c0 100%)';
+    } else if (redCount > 0) {
+      bg = '#c62828';
+    } else if (blueCount > 0) {
+      bg = '#1565c0';
+    }
+
+    return L.divIcon({
+      html: `<div style="background:${bg}">${count}${hasSelection ? `<span class="selCount">${selCount}</span>` : ''}</div>`,
+      className: 'custom-cluster' + (hasSelection ? ' has-selection' : ''),
+      iconSize: L.point(40, 40)
+    });
+  }
+});
+
+const markers = [];
+
+function popupHtml(s) {
+  const color = powerColor(s.power);
+  const powerLabel = s.power === 0 ? 'Hors service' : (s.power + ' kW');
+  const inActiveGroup = selection[activeColor].has(s.id);
+  const activeLabel = activeColor === 'red' ? 'rouge' : 'bleu';
+  const btnBg = inActiveGroup ? (activeColor === 'red' ? '#c62828' : '#1565c0') : '#12233c';
+  const btnText = inActiveGroup
+    ? `✓ Sélectionnée (${activeLabel}) — retirer`
+    : `+ Sélectionner (${activeLabel})`;
+  return `
+    <div class="popup-content">
+      <div class="pid">ID ${s.id}</div>
+      <div class="pname">${s.name}</div>
+      <div class="prow">📍 ${s.address}</div>
+      <div class="prow">🏙️ ${s.city}, ${s.postal}</div>
+      <div class="prow"><span class="power-badge" style="background:${color}">${powerLabel}</span></div>
+      <div class="prow" style="color:#999;font-size:11px;">${s.seller}</div>
+      ${selection.red.has(s.id) || selection.blue.has(s.id) ? `<div class="prow" style="font-size:11px;">Déjà sélectionnée : ${[selection.red.has(s.id) ? '🔴 rouge' : '', selection.blue.has(s.id) ? '🔵 bleu' : ''].filter(Boolean).join(' + ')}</div>` : ''}
+      <button class="selectBtn" style="background:${btnBg}" data-select-id="${s.id}">
+        ${btnText}
+      </button>
+    </div>
+  `;
+}
+
+STATIONS.forEach(s => {
+  const color = powerColor(s.power);
+  const marker = L.marker([s.lat, s.lon], { icon: makeIcon(color, getSelColor(s.id)) });
+  marker.bindPopup(() => popupHtml(s));
+  marker._station = s;
+  markers.push(marker);
+  cluster.addLayer(marker);
+});
+
+map.addLayer(cluster);
+renderSelPanel();
+
+// Gestion du clic sur le bouton "Sélectionner" dans les popups (délégation d'événements)
+map.on('popupopen', (e) => {
+  const btn = e.popup._contentNode.querySelector('[data-select-id]');
+  if (btn) {
+    btn.addEventListener('click', () => {
+      toggleSelect(btn.getAttribute('data-select-id'));
+      e.popup.setContent(popupHtml(markers.find(m => m._station.id === btn.getAttribute('data-select-id'))._station));
+      // Re-bind after content refresh
+      const newBtn = e.popup._contentNode.querySelector('[data-select-id]');
+      if (newBtn) newBtn.addEventListener('click', () => {
+        toggleSelect(newBtn.getAttribute('data-select-id'));
+        e.popup.setContent(popupHtml(markers.find(m => m._station.id === newBtn.getAttribute('data-select-id'))._station));
+      });
+    });
+  }
+});
+
+function refreshMarkerIcon(id) {
+  const m = markers.find(mm => mm._station.id === id);
+  if (m) {
+    const color = powerColor(m._station.power);
+    m.setIcon(makeIcon(color, getSelColor(id)));
+  }
+}
+
+function toggleSelect(id) {
+  // Une borne peut appartenir aux deux groupes en même temps : on ne touche
+  // que le groupe actif, l'autre groupe n'est jamais modifié.
+  const active = selection[activeColor];
+  if (active.has(id)) {
+    active.delete(id);
+  } else {
+    active.add(id);
+  }
+  refreshMarkerIcon(id);
+  cluster.refreshClusters();
+  renderSelPanel();
+  saveSelection();
+}
+
+function selItemHtml(s, group) {
+  return `
+    <div class="selItem">
+      <div class="sti">
+        <div class="stn">${s.name}</div>
+        <div class="stc">${s.city} · ID ${s.id}</div>
+      </div>
+      <button data-remove-id="${s.id}" data-remove-group="${group}">&times;</button>
+    </div>
+  `;
+}
+
+function renderSelPanel() {
+  const panel = document.getElementById('selPanel');
+  const list = document.getElementById('selList');
+  const countEl = document.querySelector('#selHeader .count');
+  const total = selection.red.size + selection.blue.size;
+  countEl.textContent = total;
+
+  if (total === 0) {
+    panel.style.display = 'none';
+    return;
+  }
+  panel.style.display = 'block';
+
+  const redItems = Array.from(selection.red).map(id => STATIONS.find(s => s.id === id)).filter(Boolean);
+  const blueItems = Array.from(selection.blue).map(id => STATIONS.find(s => s.id === id)).filter(Boolean);
+
+  let html = '';
+  if (redItems.length) {
+    html += `<div class="selGroupTitle red">🔴 Rouge (${redItems.length})</div>` + redItems.map(s => selItemHtml(s, 'red')).join('');
+  }
+  if (blueItems.length) {
+    html += `<div class="selGroupTitle blue">🔵 Bleu (${blueItems.length})</div>` + blueItems.map(s => selItemHtml(s, 'blue')).join('');
+  }
+  list.innerHTML = html;
+
+  list.querySelectorAll('[data-remove-id]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-remove-id');
+      const group = btn.getAttribute('data-remove-group');
+      selection[group].delete(id);
+      refreshMarkerIcon(id);
+      cluster.refreshClusters();
+      renderSelPanel();
+      saveSelection();
+    });
+  });
+}
+
+document.getElementById('clearAllBtn').addEventListener('click', () => {
+  const allIds = new Set([...selection.red, ...selection.blue]);
+  selection.red.clear();
+  selection.blue.clear();
+  allIds.forEach(id => refreshMarkerIcon(id));
+  cluster.refreshClusters();
+  renderSelPanel();
+  saveSelection();
+});
+
+document.getElementById('clearActiveBtn').addEventListener('click', () => {
+  const ids = Array.from(selection[activeColor]);
+  selection[activeColor].clear();
+  ids.forEach(id => refreshMarkerIcon(id));
+  cluster.refreshClusters();
+  renderSelPanel();
+  saveSelection();
+});
+
+document.getElementById('zoomAllBtn').addEventListener('click', () => {
+  const allIds = [...selection.red, ...selection.blue];
+  if (allIds.length === 0) return;
+  const items = allIds.map(id => STATIONS.find(s => s.id === id)).filter(Boolean);
+  const bounds = L.latLngBounds(items.map(s => [s.lat, s.lon]));
+  map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+});
+
+document.querySelectorAll('#selModeBtns .modeBtn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    activeColor = btn.getAttribute('data-color');
+    document.querySelectorAll('#selModeBtns .modeBtn').forEach(b => b.classList.toggle('active', b === btn));
+  });
+});
+
+document.getElementById('selHeader').addEventListener('click', () => {
+  const list = document.getElementById('selList');
+  const actions = document.getElementById('selActions');
+  const arrow = document.querySelector('#selHeader .toggleArrow');
+  const collapsed = list.style.display === 'none';
+  list.style.display = collapsed ? 'block' : 'none';
+  actions.style.display = collapsed ? 'flex' : 'none';
+  arrow.classList.toggle('collapsed', !collapsed);
+});
+
+// Recherche
+const input = document.getElementById('searchInput');
+const suggestionsBox = document.getElementById('suggestions');
+const clearBtn = document.getElementById('clearSearch');
+const counter = document.getElementById('counter');
+
+function normalize(str) {
+  return (str||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function search(query) {
+  const q = normalize(query);
+  if (!q) { suggestionsBox.style.display = 'none'; return; }
+  const results = STATIONS.filter(s =>
+    normalize(s.id).includes(q) ||
+    normalize(s.name).includes(q) ||
+    normalize(s.address).includes(q) ||
+    normalize(s.city).includes(q) ||
+    normalize(s.postal).includes(q)
+  ).slice(0, 30);
+
+  if (results.length === 0) {
+    suggestionsBox.innerHTML = '<div style="color:#999;">Aucun résultat</div>';
+    suggestionsBox.style.display = 'block';
+    return;
+  }
+
+  suggestionsBox.innerHTML = results.map(s => `
+    <div data-id="${s.id}">
+      <div class="sname">${s.name} (${s.power === 0 ? 'HS' : s.power+'kW'})</div>
+      <div class="saddr">ID ${s.id} · ${s.address}, ${s.city}</div>
+    </div>
+  `).join('');
+  suggestionsBox.style.display = 'block';
+
+  suggestionsBox.querySelectorAll('div[data-id]').forEach(el => {
+    el.addEventListener('click', () => {
+      const id = el.getAttribute('data-id');
+      const st = STATIONS.find(s => s.id === id);
+      if (st) {
+        map.setView([st.lat, st.lon], 17, { animate: true });
+        const m = markers.find(mm => mm._station.id === id);
+        if (m) {
+          cluster.zoomToShowLayer(m, () => { m.openPopup(); });
+        }
+      }
+      suggestionsBox.style.display = 'none';
+      input.value = st ? st.name : '';
+      clearBtn.style.display = 'block';
+    });
+  });
+}
+
+input.addEventListener('input', (e) => {
+  clearBtn.style.display = e.target.value ? 'block' : 'none';
+  search(e.target.value);
+});
+input.addEventListener('focus', (e) => { if (e.target.value) search(e.target.value); });
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#searchBox') && !e.target.closest('#suggestions')) {
+    suggestionsBox.style.display = 'none';
+  }
+});
+clearBtn.addEventListener('click', () => {
+  input.value = '';
+  clearBtn.style.display = 'none';
+  suggestionsBox.style.display = 'none';
+  input.focus();
+});
+
+// --- Position GPS (bouton activable/désactivable) ---
+(function() {
+  let watchId = null, posMarker = null, accCircle = null, firstFix = true, btnEl = null;
+
+  function setState(cls) {
+    btnEl.classList.remove('active', 'loading');
+    if (cls) btnEl.classList.add(cls);
+  }
+
+  function start() {
+    if (!navigator.geolocation) { alert("La géolocalisation n'est pas disponible sur cet appareil."); return; }
+    firstFix = true;
+    setState('loading');
+    watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  }
+
+  function stop() {
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    if (posMarker) { map.removeLayer(posMarker); posMarker = null; }
+    if (accCircle) { map.removeLayer(accCircle); accCircle = null; }
+    setState(null);
+  }
+
+  function onPos(pos) {
+    const ll = [pos.coords.latitude, pos.coords.longitude];
+    const acc = pos.coords.accuracy;
+    if (!posMarker) {
+      posMarker = L.marker(ll, {
+        icon: L.divIcon({ className: '', html: '<div class="gps-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }),
+        zIndexOffset: 10000, interactive: false
+      }).addTo(map);
+      accCircle = L.circle(ll, { radius: acc, color: '#1976d2', weight: 1, fillOpacity: 0.1, interactive: false }).addTo(map);
+    } else {
+      posMarker.setLatLng(ll);
+      accCircle.setLatLng(ll).setRadius(acc);
+    }
+    setState('active');
+    if (firstFix) { map.setView(ll, Math.max(map.getZoom(), 14)); firstFix = false; }
+  }
+
+  function onErr(err) {
+    stop();
+    alert(err.code === 1 ? "Accès à la position refusé. Autorise la localisation pour ce site dans les réglages du navigateur."
+                         : "Position introuvable (" + err.message + ").");
+  }
+
+  const GpsControl = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd: function() {
+      const div = L.DomUtil.create('div', 'leaflet-bar leaflet-control gps-ctrl');
+      btnEl = L.DomUtil.create('a', '', div);
+      btnEl.href = '#';
+      btnEl.title = 'Ma position (activer / désactiver)';
+      btnEl.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><line x1="12" y1="1" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="1" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="23" y2="12"/></svg>';
+      L.DomEvent.disableClickPropagation(div);
+      L.DomEvent.on(btnEl, 'click', function(e) {
+        L.DomEvent.preventDefault(e);
+        if (watchId === null) start(); else stop();
+      });
+      return div;
+    }
+  });
+  new GpsControl().addTo(map);
+})();
+
+counter.textContent = STATIONS.length + ' bornes';
+</script>
+</body>
+</html>
